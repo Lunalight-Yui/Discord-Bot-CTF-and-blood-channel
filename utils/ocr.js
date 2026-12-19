@@ -14,8 +14,8 @@ async function getWorker(lang) {
 }
 
 /**
- * @param {Buffer} buf - isi gambar
- * @returns {Promise<string>} teks hasil OCR, bisa kosong
+ * @param {Buffer} For image
+ * @returns {Promise<string>} OCR result
  */
 async function ocrImage(buf) {
   const lang = process.env.OCR_LANG || 'eng'

@@ -44,6 +44,17 @@ function createRCTFAdapter(baseUrl, token = null) {
       if (d.freezeTime && now >= d.freezeTime) return d.freezeTime
       return null
     },
+
+    // end time in ms, read from the platform config (null if the platform does not give one)
+    async getEndTime() {
+      const cfg = await get('/api/v1/integrations/client/config')
+      if (!cfg || cfg.kind !== 'goodClientConfig') return null
+      const raw = cfg.data?.endTime ?? cfg.data?.end ?? null
+      if (raw == null) return null
+      const n = Number(raw)
+      if (!Number.isFinite(n) || n <= 0) return null
+      return n < 1e12 ? n * 1000 : n // seconds -> ms, just in case
+    },
   }
 }
 

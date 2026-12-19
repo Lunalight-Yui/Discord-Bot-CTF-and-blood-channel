@@ -13,15 +13,27 @@ This repository for Discord Bot CTF setup to make easier for your day to make di
 Nextlist:
 
 - Administrator
- - Create channel automatic: require admin role
+  - Create channel automatic: require admin role
   - This one will combine of number 3 -> based category and public too
- - Create role automatic: require admin role
- - create category automatic: require admin role
- - Automatic making ticket
- - Maybe some moderation...
+  - Create role automatic: require admin role
+  - create category automatic: require admin role
+  - Automatic making ticket
+  - Maybe some moderation...
 
 - Public
- - Maybe just some game if bored
- - ...
+  - Maybe just some game if bored
+  - ...
 
 Still consider but if there is advice, please contact me. I will take that advice
+
+## How to use
+
+Here if you want to use:
+
+- `mv .env.example .env`
+- Open https://discord.com/developers/applications -> new application
+- input your name application
+- Click checklist box on `By clicking Create, you agree to the Discord`. You can read https://support-dev.discord.com/hc/en-us/articles/8562894815383-Discord-Developer-Terms-of-Service and https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy before you make furthermore to understand
+- After you create the app -> copy `application id` to .env section `client_id` -> this will regist your bot to api discord for an account. This will be use too if you make permissions calculator!
+- Go to `https://discord.com/developers/applications/<your_app_id_bot>/bot` -> section token -> `reset token` -> will generate your new token. Copy it and put on `.env` section `something`. This will regist your bot account to login on discord. 
+- change `something` to another else tho (because this is your discord bot heart for login. If you not change it, welp... it is okay tho as long not make payload that leak to your token discord)

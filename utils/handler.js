@@ -15,11 +15,11 @@ async function replyError(interaction, error) {
 function handler(client) {
     client.once(Events.ClientReady, () => {
         console.log(`login as ${client.user.tag}`);
-        // startBloodAnnouncerIfConfigured(client)
+        startBloodAnnouncerIfConfigured(client)
 
         client.user.setPresence({
             activities: [{
-                name: 'watching the leaderboard',
+                name: 'Trying something with lylera_',
                 type: ActivityType.Watching
             }],
             status: 'idle',
@@ -85,16 +85,16 @@ function handler(client) {
     })
 }
 
-// function startBloodAnnouncerIfConfigured(client) {
-//     const base = process.env.CTFD_URL
-//     const token = process.env.CTFD_TOKEN
-//     const channelId = process.env.BLOOD_CHANNEL_ID
-//     if (!base || !channelId) {
-//         console.log('[blood] CTFD_URL / BLOOD_CHANNEL_ID not set, announcer off')
-//         return
-//     }
-//     const { startBloodAnnouncer } = require('./blood-announcer')
-//     startBloodAnnouncer(client, { baseUrl: base, apiToken: token, channelId })
-// }
+function startBloodAnnouncerIfConfigured(client) {
+    const base = process.env.CTFD_URL
+    const token = process.env.CTFD_TOKEN
+    const channelId = process.env.BLOOD_CHANNEL_ID
+    if (!base || !channelId) {
+        console.log('[blood] CTFD_URL / BLOOD_CHANNEL_ID not set, announcer off')
+        return
+    }
+    const { startBloodAnnouncer } = require('./blood-announcer')
+    startBloodAnnouncer(client, { baseUrl: base, apiToken: token, channelId, platform: process.env.CTF_PLATFORM || null })
+}
 
 module.exports = handler

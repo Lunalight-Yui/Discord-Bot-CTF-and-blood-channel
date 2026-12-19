@@ -22,7 +22,7 @@ module.exports = {
     .addStringOption(o =>
       o.setName('title').setDescription('Panel title').setMaxLength(100))
     .addStringOption(o =>
-      o.setName('description').setDescription('Panel description').setMaxLength(1000)),
+      o.setName('description').setDescription('Panel description').setMaxLength(4000)),
 
   async execute(interaction) {
     if (!interaction.member.permissions.has(PermissionFlagsBits.ManageRoles)) {

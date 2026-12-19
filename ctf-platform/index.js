@@ -1,10 +1,10 @@
 // ctf-platform/index.js -> registry adapter CTF platform
 
 const adapters = {
-  ctfd: () => require('./ctfd'),
-  rctf: () => require('./rctf'),
-  gzctf: () => require('./gzctf'),
-  custom: () => require('./custom'),
+  ctfd:   (u, t) => require('./ctfd').createCTFdAdapter(u, t),
+  rctf:   (u, t) => require('./rctf').createRCTFAdapter(u, t),
+  gzctf:  (u, t) => require('./gzctf').createGZCTFAdapter(u, t),
+  custom: (u, t) => require('./custom').createCustomAdapter(u, t),
 }
 
 const PLATFORM_IDS = Object.keys(adapters)
