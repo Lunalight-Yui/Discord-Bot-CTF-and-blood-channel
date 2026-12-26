@@ -35,11 +35,12 @@ module.exports = {
     const description = interaction.options.getString('description')
       ?? 'Click a button to get a role. Click it again to remove it.'
 
-    if (!guild.members.me.permissions.has(PermissionFlagsBits.ManageRoles)) {
+    const botMember = guild.members.me ?? await guild.members.fetchMe()
+    if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
       return interaction.reply({ content: 'I need the **Manage Roles** permission.', flags: MessageFlags.Ephemeral })
     }
     const needed = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks]
-    if (!target.permissionsFor(guild.members.me)?.has(needed)) {
+    if (!target.permissionsFor(botMember)?.has(needed)) {
       return interaction.reply({
         content: `I can't post in ${target}. I need View Channel, Send Messages and Embed Links there.`,
         flags: MessageFlags.Ephemeral,
@@ -102,35 +103,40 @@ module.exports = {
     })
 
     collector.on('collect', async i => {
-      if (i.isRoleSelectMenu()) {
-        selected = [...i.values]
-        return i.update(render())
-      }
-
-      if (i.customId === 'rrsetup_cancel') {
-        collector.stop('cancel')
-        return i.update({ content: 'Cancelled.', embeds: [], components: [] })
-      }
-
-      if (i.customId === 'rrsetup_save') {
-        if (!selected.length || [...problems().values()].some(Boolean)) return i.update(render())
-
-        const roles = selected
-          .map(id => guild.roles.cache.get(id))
-          .sort((a, b) => b.position - a.position)
-
-        try {
-          await target.send({
-            embeds: [new EmbedBuilder().setTitle(title).setDescription(description).setColor(0x5865f2)],
-            components: buildRoleRows(roles),
-          })
-        } catch (err) {
-          console.error(err)
-          return i.update({ content: `Could not post in ${target}. Check my permissions there.`, ...render() })
+      try {
+        if (i.isRoleSelectMenu()) {
+          selected = [...i.values]
+          return await i.update(render())
         }
 
-        collector.stop('done')
-        return i.update({ content: `Panel posted in ${target}.`, embeds: [], components: [] })
+        if (i.customId === 'rrsetup_cancel') {
+          collector.stop('cancel')
+          return await i.update({ content: 'Cancelled.', embeds: [], components: [] })
+        }
+
+        if (i.customId === 'rrsetup_save') {
+          if (!selected.length || [...problems().values()].some(Boolean)) return await i.update(render())
+
+          const roles = selected
+            .map(id => guild.roles.cache.get(id))
+            .filter(Boolean)
+            .sort((a, b) => b.position - a.position)
+
+          try {
+            await target.send({
+              embeds: [new EmbedBuilder().setTitle(title).setDescription(description).setColor(0x5865f2)],
+              components: buildRoleRows(roles),
+            })
+          } catch (err) {
+            console.error(err)
+            return await i.update({ content: `Could not post in ${target}. Check my permissions there.`, ...render() })
+          }
+
+          collector.stop('done')
+          return await i.update({ content: `Panel posted in ${target}.`, embeds: [], components: [] })
+        }
+      } catch (err) {
+        console.error('[react-role] collector error:', err)
       }
     })
 

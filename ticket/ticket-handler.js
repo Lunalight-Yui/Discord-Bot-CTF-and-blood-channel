@@ -70,6 +70,7 @@ async function openTicket(interaction, categoryId, logChannelId, staffRoles) {
   const { guild, user } = interaction
 
   const category = guild.channels.cache.get(categoryId)
+    ?? await guild.channels.fetch(categoryId).catch(() => null)
   if (!category || category.type !== ChannelType.GuildCategory) {
     return interaction.editReply('Ticket category not found. Please contact an admin.')
   }
@@ -279,13 +280,22 @@ async function doClose(interaction) {
 
   await interaction.deferUpdate()
 
-  await finishClose(channel, {
-    ownerId: info.ownerId,
-    staffRoleIds: info.staffRoleIds,
-    logChannelId: info.logChannelId,
-    closedBy: interaction.user,
-    wantTranscript: false, // transcript is asked in step 3
-  })
+  try {
+    await finishClose(channel, {
+      ownerId: info.ownerId,
+      staffRoleIds: info.staffRoleIds,
+      logChannelId: info.logChannelId,
+      closedBy: interaction.user,
+      wantTranscript: false, // transcript is asked in step 3
+    })
+  } catch (err) {
+    console.error('[ticket] Failed to close ticket:', err)
+    return interaction.editReply({
+      content: 'Failed to close this ticket. Check bot permissions (Manage Channels / Manage Roles).',
+      embeds: [],
+      components: [],
+    })
+  }
 
   const embed = new EmbedBuilder()
     .setTitle('Ticket closed')
@@ -321,6 +331,7 @@ async function doCloseWithTranscriptChoice(interaction, wantTranscript) {
   // staff/admin only
   const member = interaction.member
   if (!member.permissions.has(PermissionFlagsBits.ManageMessages) &&
+      !member.permissions.has(PermissionFlagsBits.ManageChannels) &&
       !member.roles.cache.some(r => info.staffRoleIds.includes(r.id)) &&
       !member.permissions.has(PermissionFlagsBits.Administrator)) {
     return interaction.reply({ content: 'Staff only.', flags: MessageFlags.Ephemeral })

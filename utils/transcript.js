@@ -7,30 +7,55 @@ const https = require('https')
 const { AttachmentBuilder } = require('discord.js')
 const { ocrImage } = require('./ocr')
 
+const MAX_DOWNLOAD_BYTES = 15 * 1024 * 1024
+const MAX_REDIRECTS = 5
+
 async function fetchAllMessages(channel) {
   const all = []
   let before
-  let batch = await channel.messages.fetch({ limit: 100, ...(before ? { before } : {}) })
+  let batch = await channel.messages.fetch({ limit: 100 })
   while (batch.size) {
     all.push(...Array.from(batch.values()))
+    if (batch.size < 100) break
     before = batch.last().id
     batch = await channel.messages.fetch({ limit: 100, before })
   }
   return all.reverse()
 }
 
-function download(url) {
+function download(url, redirectsLeft = MAX_REDIRECTS) {
   return new Promise((resolve, reject) => {
-    const mod = url.startsWith('https') ? https : http
-    const req = mod.get(url, { timeout: 15000 }, res => {
+    let parsed
+    try {
+      parsed = new URL(url)
+    } catch {
+      return reject(new Error('invalid URL'))
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return reject(new Error(`unsupported protocol ${parsed.protocol}`))
+    }
+    const mod = parsed.protocol === 'https:' ? https : http
+    const req = mod.get(parsed, { timeout: 15000 }, res => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        return resolve(download(res.headers.location))
+        res.resume()
+        if (redirectsLeft <= 0) return reject(new Error('too many redirects'))
+        const nextUrl = new URL(res.headers.location, parsed).href
+        return resolve(download(nextUrl, redirectsLeft - 1))
       }
       if (res.statusCode !== 200) {
+        res.resume()
         return reject(new Error(`status ${res.statusCode}`))
       }
       const chunks = []
-      res.on('data', c => chunks.push(c))
+      let total = 0
+      res.on('data', c => {
+        total += c.length
+        if (total > MAX_DOWNLOAD_BYTES) {
+          req.destroy(new Error('file too large'))
+          return
+        }
+        chunks.push(c)
+      })
       res.on('end', () => resolve(Buffer.concat(chunks)))
       res.on('error', reject)
     })
@@ -50,7 +75,10 @@ async function createTranscript(channel) {
     // image attachments
     if (m.attachments.size) {
       for (const a of m.attachments.values()) {
-        if (!a.height) {
+        const isImage = a.contentType
+          ? a.contentType.startsWith('image/')
+          : Boolean(a.height && /\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(a.name ?? ''))
+        if (!isImage) {
           lines.push(`    [file] ${a.name} (${a.size} bytes)`)
           continue
         }

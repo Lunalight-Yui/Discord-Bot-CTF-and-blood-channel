@@ -3,7 +3,7 @@ const { role_req } = require('./role-req')
 require('dotenv').config()
 
 async function template_role(interaction) {
-    const guild = interaction.guild || process.env.guildid
+    const guild = interaction.guild
     if (!guild) throw new Error('Role setup can only run in a server.')
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageRoles)) {
         throw new Error('You need the Manage Roles permission to create roles.')
@@ -17,7 +17,8 @@ async function template_role(interaction) {
     const createdRoles = {}
 
     for (const template of role_req()) {
-        const role = await guild.roles.create({
+        const existing = guild.roles.cache.find(r => r.name === template.name)
+        const role = existing ?? await guild.roles.create({
             name: template.name,
             permissions: template.permissions,
             mentionable: template.mentionable ?? false,

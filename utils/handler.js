@@ -56,17 +56,24 @@ function handler(client) {
             if (user.bot) return
             if (reaction.partial) reaction = await reaction.fetch().catch(() => null)
             if (!reaction) return
+            if (reaction.message.partial) {
+                await reaction.message.fetch().catch(() => null)
+            }
+            if (!reaction.message.guild) return
 
             const emoji = reaction.emoji.name?.toLowerCase()
             if (emoji !== 'y' && emoji !== 'n') return
             if (!reaction.message.author?.bot) return
             if (!reaction.message.embeds?.[0]) return
             const title = reaction.message.embeds[0].title ?? ''
-            if (!title.startsWith('Close ticket?')) return
+            if (!title.startsWith('Close ticket?') && !title.startsWith('Close this ticket?')) return
 
-            const [, ownerId, staffRoles, logChannelId] = reaction.message.channel.topic.split(':')
-            const staffRoleIds = staffRoles.split(',')
-            const member = await reaction.message.guild.members.fetch(user.id)
+            const topic = reaction.message.channel.topic ?? ''
+            if (!topic.startsWith('ticket:')) return
+            const [, ownerId, staffRoles, logChannelId] = topic.split(':')
+            const staffRoleIds = (staffRoles ?? '').split(',').filter(Boolean)
+            const member = await reaction.message.guild.members.fetch(user.id).catch(() => null)
+            if (!member) return
             const isOwner = user.id === ownerId
             const isStaff = member.roles.cache.some(r => staffRoleIds.includes(r.id))
             if (!isOwner && !isStaff) {
@@ -75,7 +82,7 @@ function handler(client) {
             }
 
             const wantTranscript = emoji === 'y'
-            require('../ticket/ticket-handler')
+            await require('../ticket/ticket-handler')
                 .finishClose(reaction.message.channel, {
                     ownerId, staffRoleIds, logChannelId, wantTranscript, closedBy: user
                 })

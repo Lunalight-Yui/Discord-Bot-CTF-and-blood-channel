@@ -37,8 +37,12 @@ async function deploy(client) {
 
             const json = command.data.toJSON()
 
-            if (command.guilds?.length) {
-                for (const gId of command.guilds) {
+            const guildIds = (command.guilds ?? [])
+                .map(g => (typeof g === 'string' ? g.trim() : ''))
+                .filter(Boolean)
+
+            if (guildIds.length) {
+                for (const gId of guildIds) {
                     const sources = guildCommandSources[gId] ??= new Map()
                     if (sources.has(json.name)) {
                         console.warn(
@@ -63,6 +67,11 @@ async function deploy(client) {
                 globalCmds.push(json)
             }
         }
+    }
+
+    if (!Token || !clientId) {
+        console.error('[deploy] Missing bot token ("something") or client_id in .env; skipping command deploy.')
+        return
     }
 
     const rest = new REST({ version: '10' }).setToken(Token)

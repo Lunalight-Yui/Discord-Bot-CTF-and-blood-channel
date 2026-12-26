@@ -13,7 +13,7 @@ for (const f of walk('.')) {
   const src = fs.readFileSync(f, 'utf8')
   for (const m of src.matchAll(/require\(\s*['"](\.[^'"]+)['"]\s*\)/g)) {
     const p = path.resolve(path.dirname(f), m[1])
-    const file = [p, p + '.js'].find(x => fs.existsSync(x) && fs.statSync(x).isFile())
+    const file = [p, p + '.js', path.join(p, 'index.js')].find(x => fs.existsSync(x) && fs.statSync(x).isFile())
     if (!file) { console.log('MISSING ', f, '->', m[1]); bad++; continue }
     if (!fs.readdirSync(path.dirname(file)).includes(path.basename(file))) {
       console.log('CASE     ', f, '->', m[1]); bad++

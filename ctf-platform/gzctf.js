@@ -1,13 +1,14 @@
 // gzctf.js -> Documentation GZ::CTF (https://gzctf.gzti.me)
 
 function createGZCTFAdapter(baseUrl, token = null) {
+  const cleanBase = String(baseUrl ?? '').trim().replace(/\/+$/, '')
   const headers = { accept: 'application/json' }
   if (token) headers.Authorization = `Bearer ${token}`
 
   async function get(path) {
-    const res = await fetch(`${baseUrl}${path}`, { headers, signal: AbortSignal.timeout(15000) })
+    const res = await fetch(`${cleanBase}${path}`, { headers, signal: AbortSignal.timeout(15000) })
     if (!res.ok) return null
-    return res.json()
+    return res.json().catch(() => null)
   }
 
   return {
@@ -36,6 +37,10 @@ function createGZCTFAdapter(baseUrl, token = null) {
     },
 
     async getFreezeTime() {
+      return null
+    },
+
+    async getEndTime() {
       return null
     },
   }

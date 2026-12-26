@@ -1,13 +1,14 @@
 // rctf.js - documentation: rCTF (https://github.com/otter-sec/rctf)
 
 function createRCTFAdapter(baseUrl, token = null) {
+  const cleanBase = String(baseUrl ?? '').trim().replace(/\/+$/, '')
   const headers = { accept: 'application/json' }
   if (token) headers.Authorization = `Bearer ${token}`
 
   async function get(path) {
-    const res = await fetch(`${baseUrl}${path}`, { headers, signal: AbortSignal.timeout(15000) })
+    const res = await fetch(`${cleanBase}${path}`, { headers, signal: AbortSignal.timeout(15000) })
     if (!res.ok) return null
-    return res.json()
+    return res.json().catch(() => null)
   }
 
   return {
@@ -15,7 +16,7 @@ function createRCTFAdapter(baseUrl, token = null) {
 
     async getChallenges() {
       const body = await get('/api/v1/challs')
-      if (!body || body.kind !== 'goodChallenges') return []
+      if (!body || body.kind !== 'goodChallenges' || !Array.isArray(body.data)) return []
       return body.data.map(c => ({
         id: String(c.id),
         name: c.name,
@@ -26,7 +27,7 @@ function createRCTFAdapter(baseUrl, token = null) {
 
     async getSolves(challId) {
       const body = await get(`/api/v1/challs/${challId}/solves?limit=20&offset=0`)
-      if (!body || body.kind !== 'goodChallengeSolves') return []
+      if (!body || body.kind !== 'goodChallengeSolves' || !Array.isArray(body.data?.solves)) return []
       return body.data.solves.map((s, i) => ({
         id: `${challId}-${s.id}`,
         account_id: String(s.userId ?? s.id),

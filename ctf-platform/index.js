@@ -9,10 +9,14 @@ const adapters = {
 
 const PLATFORM_IDS = Object.keys(adapters)
 
+function normalizeBaseUrl(baseUrl) {
+  return String(baseUrl ?? '').trim().replace(/\/+$/, '')
+}
+
 function createPlatformClient({ platform, baseUrl, apiToken = null }) {
   const make = adapters[platform]
   if (!make) throw new Error(`unknown platform: ${platform}. pick one: ${PLATFORM_IDS.join(', ')}`)
-  return make(baseUrl, apiToken)
+  return make(normalizeBaseUrl(baseUrl), apiToken)
 }
 
 // ---- auto-detect ----
@@ -61,8 +65,9 @@ const DETECTORS = [
 
 // Try detecting this one...
 async function detectPlatform(baseUrl, token = null) {
+  const cleanUrl = normalizeBaseUrl(baseUrl)
   for (const { platform, probe } of DETECTORS) {
-    const ok = await probe(baseUrl, token)
+    const ok = await probe(cleanUrl, token)
     if (ok) return platform
   }
   return null
@@ -70,14 +75,15 @@ async function detectPlatform(baseUrl, token = null) {
 
 // Combine if the platform not set
 async function resolvePlatformClient({ baseUrl, apiToken = null, platform = null }) {
-  const chosen = platform || (await detectPlatform(baseUrl, apiToken))
+  const cleanUrl = normalizeBaseUrl(baseUrl)
+  const chosen = platform || (await detectPlatform(cleanUrl, apiToken))
   if (!chosen) {
     throw new Error(
-      `could not detect the platform at ${baseUrl}. set one manually: ${PLATFORM_IDS.join(', ')}`,
+      `could not detect the platform at ${cleanUrl}. set one manually: ${PLATFORM_IDS.join(', ')}`,
     )
   }
   console.log(`[platform] terdeteksi: ${chosen}`)
-  return createPlatformClient({ platform: chosen, baseUrl, apiToken })
+  return createPlatformClient({ platform: chosen, baseUrl: cleanUrl, apiToken })
 }
 
 module.exports = {

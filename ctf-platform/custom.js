@@ -4,14 +4,34 @@ const CHALL_PATH = process.env.CUSTOM_CHALL_PATH || '/api/v1/challenges'
 const SOLVE_PATH = process.env.CUSTOM_SOLVE_PATH || '/api/v1/challenges/{id}/solves'
 const FREEZE_PATH = process.env.CUSTOM_FREEZE_PATH || '/api/v1/configs'
 
+function toMs(raw) {
+  if (raw == null || raw === '') return null
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n <= 0) return null
+  return n < 1e12 ? n * 1000 : n
+}
+
+function parseConfigMap(data) {
+  if (!data) return {}
+  if (Array.isArray(data)) {
+    const out = {}
+    for (const item of data) {
+      if (item && typeof item.key === 'string') out[item.key] = item.value
+    }
+    return out
+  }
+  return typeof data === 'object' ? data : {}
+}
+
 function createCustomAdapter(baseUrl, token = null) {
+  const cleanBase = String(baseUrl ?? '').trim().replace(/\/+$/, '')
   const headers = { accept: 'application/json' }
   if (token) headers.Authorization = `Token ${token}`
 
   async function get(path) {
-    const res = await fetch(`${baseUrl}${path}`, { headers, signal: AbortSignal.timeout(15000) })
+    const res = await fetch(`${cleanBase}${path}`, { headers, signal: AbortSignal.timeout(15000) })
     if (!res.ok) return null
-    return res.json()
+    return res.json().catch(() => null)
   }
 
   function asList(body) {
@@ -47,12 +67,20 @@ function createCustomAdapter(baseUrl, token = null) {
     async getFreezeTime() {
       const cfg = await get(FREEZE_PATH)
       if (!cfg) return null
-      const data = cfg.data ?? cfg
-      const { start, end, freeze } = data ?? {}
+      const { start, freeze } = parseConfigMap(cfg.data ?? cfg)
+      const startMs = toMs(start)
+      const freezeMs = toMs(freeze)
       const now = Date.now()
-      if (start && now < start * 1000) return now
-      if (freeze && now >= freeze * 1000) return freeze * 1000
+      if (startMs && now < startMs) return now
+      if (freezeMs && now >= freezeMs) return freezeMs
       return null
+    },
+
+    async getEndTime() {
+      const cfg = await get(FREEZE_PATH)
+      if (!cfg) return null
+      const data = parseConfigMap(cfg.data ?? cfg)
+      return toMs(data.endTime ?? data.end)
     },
   }
 }
