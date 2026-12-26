@@ -10,6 +10,7 @@ async function handleTicketButton(interaction) {
   if (action === 'ticket_close') return askClose(interaction)
   if (action === 'ticket_close_yes') return doClose(interaction)
   if (action === 'ticket_close_no') return cancelClose(interaction)
+  if (action === 'ticket_reopen') return reopenTicket(interaction)
   if (action === 'ticket_close_transcript') return doCloseWithTranscriptChoice(interaction, true)
   if (action === 'ticket_close_plain') return doCloseWithTranscriptChoice(interaction, false)
   if (action === 'ticket_delete') return deleteTicket(interaction)
@@ -24,24 +25,48 @@ function ticketInfo(channel) {
   return { ownerId, staffRoleIds, logChannelId }
 }
 
-// info for a channel that is either open (ticket:) or already closed (closed:)
-function anyTicketInfo(channel) {
-  if (!channel.topic) return null
-  if (!channel.topic.startsWith('ticket:') && !channel.topic.startsWith('closed:')) return null
+function closedTicketInfo(channel) {
+  if (!channel.topic?.startsWith('closed:')) return null
   const [, ownerId, staffRoles, logChannelId] = channel.topic.split(':')
   const staffRoleIds = (staffRoles ?? '').split(',').filter(Boolean)
   return { ownerId, staffRoleIds, logChannelId }
 }
 
-// allowed to close: Administrator, ManageChannels, ManageMessages, owner, or staff
-function canManage(interaction, info) {
+// info for a channel that is either open (ticket:) or already closed (closed:)
+function anyTicketInfo(channel) {
+  return ticketInfo(channel) ?? closedTicketInfo(channel)
+}
+
+// staff/admin check: Administrator, ManageChannels, ManageMessages, or configured staff roles
+function isStaff(interaction, info) {
   const member = interaction.member
   if (member.permissions.has(PermissionFlagsBits.Administrator)) return true
   if (member.permissions.has(PermissionFlagsBits.ManageChannels)) return true
   if (member.permissions.has(PermissionFlagsBits.ManageMessages)) return true
-  if (interaction.user.id === info.ownerId) return true
-  if (member.roles.cache.some(r => info.staffRoleIds.includes(r.id))) return true
+  if (info && member.roles.cache.some(r => info.staffRoleIds.includes(r.id))) return true
   return false
+}
+
+// allowed to close: staff/admin or ticket owner
+function canManage(interaction, info) {
+  if (isStaff(interaction, info)) return true
+  if (interaction.user.id === info.ownerId) return true
+  return false
+}
+
+function buildClosedFallbackRow() {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('ticket_reopen')
+      .setLabel('Reopen Ticket')
+      .setEmoji('🔓')
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId('ticket_delete')
+      .setLabel('Delete Ticket')
+      .setEmoji('🗑️')
+      .setStyle(ButtonStyle.Danger),
+  )
 }
 
 // creates the transcript and sends it to the log channel.
@@ -301,39 +326,108 @@ async function doClose(interaction) {
     .setTitle('Ticket closed')
     .setDescription(
       `Ticket closed by ${interaction.user}. The owner can no longer see this channel.\n\n` +
-      'Create a transcript of this conversation?',
+      'Choose what to do next: **Reopen** if you still need this ticket, or save transcript / delete.',
     )
     .setColor(0x5865f2)
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
+      .setCustomId('ticket_reopen')
+      .setLabel('Reopen Ticket')
+      .setEmoji('🔓')
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
       .setCustomId('ticket_close_transcript')
-      .setLabel('Yes, create transcript & send to log channel')
+      .setLabel('Transcript & Delete')
       .setEmoji('📄')
       .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId('ticket_close_plain')
-      .setLabel('No, skip')
-      .setStyle(ButtonStyle.Secondary),
+      .setLabel('Delete (Skip Transcript)')
+      .setEmoji('🗑️')
+      .setStyle(ButtonStyle.Danger),
   )
 
   return interaction.editReply({ embeds: [embed], components: [row] })
 }
 
+// ---------- reopen closed ticket ----------
+
+async function reopenTicket(interaction) {
+  const channel = interaction.channel
+  const info = closedTicketInfo(channel)
+  if (!info) {
+    const msg = ticketInfo(channel)
+      ? 'This ticket is already open.'
+      : 'This is not a closed ticket channel.'
+    return interaction.reply({ content: msg, flags: MessageFlags.Ephemeral })
+  }
+
+  if (!isStaff(interaction, info)) {
+    return interaction.reply({ content: 'Only staff can reopen this ticket.', flags: MessageFlags.Ephemeral })
+  }
+
+  await interaction.deferUpdate()
+
+  try {
+    await channel.permissionOverwrites.edit(
+      info.ownerId,
+      {
+        ViewChannel: true,
+        SendMessages: true,
+        ReadMessageHistory: true,
+        AttachFiles: true,
+      },
+      { reason: `Reopened by ${interaction.user.tag}` },
+    )
+    await channel.edit({
+      name: `ticket-${channel.name.replace(/^(?:closed|ticket)-/, '')}`.slice(0, 100),
+      topic: `ticket:${info.ownerId}:${info.staffRoleIds.join(',')}:${info.logChannelId}`,
+      reason: `Reopened by ${interaction.user.tag}`,
+    })
+  } catch (err) {
+    console.error('[ticket] Failed to reopen ticket:', err)
+    return interaction.followUp({
+      content: 'Failed to reopen this ticket. Check bot permissions (Manage Channels / Manage Roles).',
+      flags: MessageFlags.Ephemeral,
+    })
+  }
+
+  const embed = new EmbedBuilder()
+    .setTitle('Ticket reopened')
+    .setDescription(
+      `Ticket reopened by ${interaction.user}. <@${info.ownerId}> can see and reply in this channel again.`,
+    )
+    .setColor(0x57f287)
+
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('ticket_close')
+      .setLabel('Close Ticket')
+      .setStyle(ButtonStyle.Danger),
+  )
+
+  await interaction.editReply({ content: '', embeds: [embed], components: [row] })
+
+  await channel.send({
+    content: `<@${info.ownerId}>, your ticket has been reopened by ${interaction.user}.`,
+    allowedMentions: { users: [info.ownerId] },
+  }).catch(() => {})
+}
+
 // ---------- step 3: transcript or skip ----------
 async function doCloseWithTranscriptChoice(interaction, wantTranscript) {
   const channel = interaction.channel
-  const info = anyTicketInfo(channel)
+  const info = closedTicketInfo(channel)
   if (!info) {
-    return interaction.reply({ content: 'This is not a ticket channel.', flags: MessageFlags.Ephemeral })
+    const msg = ticketInfo(channel)
+      ? 'This ticket is currently open. Close it first before deleting.'
+      : 'This is not a closed ticket channel.'
+    return interaction.reply({ content: msg, flags: MessageFlags.Ephemeral })
   }
 
   // staff/admin only
-  const member = interaction.member
-  if (!member.permissions.has(PermissionFlagsBits.ManageMessages) &&
-      !member.permissions.has(PermissionFlagsBits.ManageChannels) &&
-      !member.roles.cache.some(r => info.staffRoleIds.includes(r.id)) &&
-      !member.permissions.has(PermissionFlagsBits.Administrator)) {
+  if (!isStaff(interaction, info)) {
     return interaction.reply({ content: 'Staff only.', flags: MessageFlags.Ephemeral })
   }
 
@@ -352,7 +446,7 @@ async function doCloseWithTranscriptChoice(interaction, wantTranscript) {
         return interaction.editReply({
           content: 'Log channel not found, transcript was NOT sent. Channel is kept.',
           embeds: [],
-          components: [],
+          components: [buildClosedFallbackRow()],
         })
       }
 
@@ -371,7 +465,7 @@ async function doCloseWithTranscriptChoice(interaction, wantTranscript) {
       await interaction.editReply({
         content: 'Failed to create/send transcript. Channel is kept.',
         embeds: [],
-        components: [],
+        components: [buildClosedFallbackRow()],
       })
     }
   } else {
@@ -392,7 +486,7 @@ async function doCloseWithTranscriptChoice(interaction, wantTranscript) {
 async function finishClose(channel, { ownerId, staffRoleIds, logChannelId, wantTranscript, closedBy }) {
   await channel.permissionOverwrites.edit(ownerId, { ViewChannel: false }).catch(() => {})
   await channel.edit({
-    name: `closed-${channel.name.replace(/^ticket-/, '')}`.slice(0, 100),
+    name: `closed-${channel.name.replace(/^(?:ticket|closed)-/, '')}`.slice(0, 100),
     topic: `closed:${ownerId}:${staffRoleIds.join(',')}:${logChannelId}`,
     reason: `Closed by ${closedBy.tag}`,
   })
@@ -411,10 +505,9 @@ async function finishClose(channel, { ownerId, staffRoleIds, logChannelId, wantT
 
 async function deleteTicket(interaction) {
   const { channel } = interaction
+  const info = anyTicketInfo(channel)
 
-  if (!interaction.member.permissions.has(PermissionFlagsBits.Administrator) &&
-      !interaction.member.permissions.has(PermissionFlagsBits.ManageChannels) &&
-      !interaction.member.permissions.has(PermissionFlagsBits.ManageMessages)) {
+  if (!isStaff(interaction, info)) {
     return interaction.reply({ content: 'Only staff can delete this channel.', flags: MessageFlags.Ephemeral })
   }
 
@@ -425,4 +518,4 @@ async function deleteTicket(interaction) {
   )
 }
 
-module.exports = { handleTicketButton, finishClose }
+module.exports = { handleTicketButton, finishClose, reopenTicket }
